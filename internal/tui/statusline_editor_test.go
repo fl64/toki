@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/x/ansi"
 
 	"github.com/danilrwx/toki/internal/config"
 )
@@ -166,5 +167,57 @@ func TestStatuslineEditorPreviewsDisplayOrder(t *testing.T) {
 
 	if got := c.status(); got != original {
 		t.Fatal(got)
+	}
+}
+
+func TestStatuslineEditorHighlight(t *testing.T) {
+	c := testChat(t)
+	c.setInput("/statusline")
+
+	press := func(key tea.KeyType) { c.Update(tea.KeyMsg{Type: key}) }
+	press(tea.KeyEnter)
+	press(tea.KeyDown)
+
+	check := func(item, value string) {
+		t.Helper()
+
+		screen := c.View()
+		rows := strings.Split(screen, "\n")
+
+		footer := rows[len(rows)-1]
+		if !strings.Contains(screen, "\x1b[7m ❯ "+item+"\x1b[27m") || ansi.StringWidth(footer) > c.width {
+			t.Fatalf("%q", screen)
+		}
+
+		if value == "" {
+			if strings.Contains(footer, "\x1b[7m") {
+				t.Fatalf("%q", footer)
+			}
+		} else if !strings.Contains(footer, "\x1b[7m"+value+"\x1b[27m") || strings.Count(footer, "\x1b[7m") != 1 {
+			t.Fatalf("%q", footer)
+		}
+	}
+
+	check("effort  Left · 2", "default")
+	press(tea.KeyLeft)
+	check("effort  Left · 1", "default")
+	press(tea.KeySpace)
+	check("effort  Right · 2", "default")
+	press(tea.KeySpace)
+	check("effort  Hidden", "")
+	press(tea.KeyEsc)
+
+	if strings.Contains(c.View(), "\x1b[7m") {
+		t.Fatal("highlight survived cancel")
+	}
+
+	c.Update(tea.WindowSizeMsg{Width: 18, Height: 20})
+	c.setInput("/statusline")
+	press(tea.KeyEnter)
+	check("model  Left · 1", "model-pri…")
+
+	c.cfg.NoColor = true
+	if strings.ContainsRune(c.View(), '\x1b') {
+		t.Fatal("unexpected escape sequence")
 	}
 }

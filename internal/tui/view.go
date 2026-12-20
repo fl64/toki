@@ -163,6 +163,13 @@ func (c *chat) viewScreen() string {
 				item.detail = ""
 			}
 
+			if c.statuslineEdit != nil && i+start == c.selected {
+				line := ansi.Truncate(" ❯ "+label+"  "+item.detail, c.width, "…")
+				rows = append(rows, highlightWidget(line))
+
+				continue
+			}
+
 			name := "   " + label
 			if i+start == c.selected {
 				name = terminal.Marker.Render(" ❯ ") + terminal.Accent.Render(label)
@@ -226,7 +233,12 @@ func (c *chat) viewScreen() string {
 	}
 
 	if c.statusRows() > 0 {
-		rows = append(rows, terminal.Dim.Render(c.status()))
+		if c.statuslineEdit != nil && c.selected < len(c.menu) {
+			line, _ := c.statusAt(-1, config.Widget(c.menu[c.selected].value))
+			rows = append(rows, line)
+		} else {
+			rows = append(rows, terminal.Dim.Render(c.status()))
+		}
 	}
 
 	screen := strings.Join(rows, "\n")

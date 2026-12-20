@@ -153,8 +153,13 @@ func (c *chat) statusWidget(w config.Widget) widgetText {
 	return widgetText{}
 }
 
-func (c *chat) status() string { line, _ := c.statusAt(-1); return line }
-func (c *chat) statusAt(x int) (string, config.Widget) {
+func highlightWidget(text string) string {
+	return "\x1b[7m" + text + "\x1b[27m"
+}
+
+func (c *chat) status() string { line, _ := c.statusAt(-1, ""); return line }
+
+func (c *chat) statusAt(x int, selected config.Widget) (string, config.Widget) {
 	left, right := c.displayStatusline().Widgets()
 	labels := make(map[config.Widget]widgetText, len(left)+len(right))
 
@@ -166,12 +171,20 @@ func (c *chat) statusAt(x int) (string, config.Widget) {
 		}
 	}
 
+	render := func(id config.Widget, text string) string {
+		if id == selected && text != "" {
+			return highlightWidget(text)
+		}
+
+		return text
+	}
+
 	join := func(side []config.Widget) string {
 		var parts []string
 
 		for _, w := range side {
 			if text := labels[w].full; text != "" {
-				parts = append(parts, text)
+				parts = append(parts, render(w, text))
 			}
 		}
 
@@ -260,7 +273,7 @@ func (c *chat) statusAt(x int) (string, config.Widget) {
 
 		if line, ok := fit(); ok {
 			if line == "" {
-				return ansi.Truncate(label.full, c.width, "…"), step.id
+				return render(step.id, ansi.Truncate(label.full, c.width, "…")), step.id
 			}
 
 			return hit(line)
@@ -269,7 +282,7 @@ func (c *chat) statusAt(x int) (string, config.Widget) {
 
 	model, effort := labels[config.WidgetModel].full, labels[config.WidgetEffort].full
 	if model == "" {
-		return ansi.Truncate(effort, c.width, "…"), config.WidgetEffort
+		return render(config.WidgetEffort, ansi.Truncate(effort, c.width, "…")), config.WidgetEffort
 	}
 
 	if space := c.width - ansi.StringWidth(effort) - 1; effort != "" && space >= 2 {
@@ -280,10 +293,10 @@ func (c *chat) statusAt(x int) (string, config.Widget) {
 			id = config.WidgetEffort
 		}
 
-		return short + " " + effort, id
+		return render(config.WidgetModel, short) + " " + render(config.WidgetEffort, effort), id
 	}
 
-	return ansi.Truncate(model, c.width, "…"), config.WidgetModel
+	return render(config.WidgetModel, ansi.Truncate(model, c.width, "…")), config.WidgetModel
 }
 
 func singleLine(s string) string {
@@ -301,7 +314,7 @@ func (c *chat) clickWidget(x int) tea.Cmd {
 		return nil
 	}
 
-	_, id := c.statusAt(x)
+	_, id := c.statusAt(x, "")
 	switch id {
 	case config.WidgetModel:
 		return c.key(tea.KeyMsg{Type: tea.KeyCtrlP})
