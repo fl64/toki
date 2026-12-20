@@ -221,3 +221,80 @@ func TestStatuslineEditorHighlight(t *testing.T) {
 		t.Fatal("unexpected escape sequence")
 	}
 }
+
+func TestStatuslineEditorEmptyUsage(t *testing.T) {
+	c := testChat(t)
+	c.setInput("/statusline")
+
+	press := func(key tea.KeyType) { c.Update(tea.KeyMsg{Type: key}) }
+	press(tea.KeyEnter)
+
+	for range 3 {
+		press(tea.KeyDown)
+	}
+
+	press(tea.KeyLeft)
+	press(tea.KeyLeft)
+
+	const usage = "\x1b[7m[usage]\x1b[27m"
+	if screen := c.View(); !strings.Contains(screen, "model-primary · "+usage+" · default") || !strings.Contains(screen, "usage  Left · 2") {
+		t.Fatalf("%q", screen)
+	}
+
+	press(tea.KeyRight)
+
+	if screen := c.View(); !strings.Contains(screen, "default · "+usage) {
+		t.Fatalf("%q", screen)
+	}
+
+	c.Update(tea.WindowSizeMsg{Width: 18, Height: 20})
+
+	rows := strings.Split(c.View(), "\n")
+	if footer := rows[len(rows)-1]; !strings.Contains(footer, usage) || ansi.StringWidth(footer) > c.width {
+		t.Fatalf("%q", footer)
+	}
+
+	press(tea.KeyEnter)
+
+	if strings.Contains(c.View(), "[usage]") {
+		t.Fatal("placeholder survived save")
+	}
+}
+
+func TestStatuslineEditorEveryWidget(t *testing.T) {
+	for _, widget := range config.StatuslineWidgets() {
+		t.Run(string(widget), func(t *testing.T) {
+			c := testChat(t)
+			c.cfg.UI.Statusline = config.Statusline{Left: config.StatuslineWidgets(), Right: []config.Widget{}}
+			c.openStatuslineEditor()
+
+			press := func(key tea.KeyType) { c.Update(tea.KeyMsg{Type: key}) }
+
+			for range slices.Index(config.StatuslineWidgets(), widget) {
+				press(tea.KeyDown)
+			}
+
+			for _, side := range []string{"Left", "Right", "Hidden", "Left"} {
+				for _, width := range []int{320, 90, 24, 18, 12} {
+					c.Update(tea.WindowSizeMsg{Width: width, Height: 20})
+
+					screen := c.View()
+					rows := strings.Split(screen, "\n")
+					footer := rows[len(rows)-1]
+					want := 1
+
+					if side == "Hidden" {
+						want = 0
+					}
+
+					if c.menu[c.selected].value != string(widget) || !strings.HasPrefix(c.menu[c.selected].detail, side) ||
+						strings.Count(screen, "\x1b[7m") != want+1 || strings.Count(footer, "\x1b[7m") != want || ansi.StringWidth(footer) > width {
+						t.Fatalf("%s width %d: %q", side, width, screen)
+					}
+				}
+
+				press(tea.KeySpace)
+			}
+		})
+	}
+}

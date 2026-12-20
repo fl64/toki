@@ -6,6 +6,7 @@ package tui
 import (
 	"fmt"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 	"unicode"
@@ -167,6 +168,11 @@ func (c *chat) statusAt(x int, selected config.Widget) (string, config.Widget) {
 		for _, w := range side {
 			text := c.statusWidget(w)
 			text.full, text.compact = singleLine(text.full), singleLine(text.compact)
+
+			if selected != "" && text.full == "" {
+				text.full = "[" + string(w) + "]"
+			}
+
 			labels[w] = text
 		}
 	}
@@ -260,6 +266,10 @@ func (c *chat) statusAt(x int, selected config.Widget) (string, config.Widget) {
 		{config.WidgetLimits, false},
 		{config.WidgetContext, false},
 	} {
+		if step.id == selected && !step.compact {
+			continue
+		}
+
 		label := labels[step.id]
 		if label.full == "" || step.compact && label.compact == "" {
 			continue
@@ -280,9 +290,24 @@ func (c *chat) statusAt(x int, selected config.Widget) (string, config.Widget) {
 		}
 	}
 
+	// The editor must keep the selection visible even if the usual
+	// model and effort fallback would drop it.
+	if selected != config.WidgetModel && selected != config.WidgetEffort && labels[selected].full != "" {
+		text := ansi.Truncate(labels[selected].full, c.width, "…")
+		if slices.Contains(right, selected) {
+			return strings.Repeat(" ", c.width-ansi.StringWidth(text)) + highlightWidget(text), selected
+		}
+
+		return highlightWidget(text), selected
+	}
+
 	model, effort := labels[config.WidgetModel].full, labels[config.WidgetEffort].full
 	if model == "" {
 		return render(config.WidgetEffort, ansi.Truncate(effort, c.width, "…")), config.WidgetEffort
+	}
+
+	if selected == config.WidgetEffort && ansi.StringWidth(effort)+3 > c.width {
+		return highlightWidget(ansi.Truncate(effort, c.width, "…")), selected
 	}
 
 	if space := c.width - ansi.StringWidth(effort) - 1; effort != "" && space >= 2 {
